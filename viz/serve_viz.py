@@ -27,8 +27,6 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 from mlx_lm.models import gemma4_text as g
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import layer_loop  # noqa: E402,F401  (no-op unless LAYER_LOOP="start:end:loops" is set)
 
 VIZ_PORT = int(os.environ.get("VIZ_PORT", "8765"))
 VIZ_HOST = os.environ.get("VIZ_HOST", "127.0.0.1")  # 0.0.0.0 inside a container

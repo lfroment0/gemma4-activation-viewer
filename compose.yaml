@@ -10,7 +10,6 @@ services:
     environment:
       MODEL: ${MODEL:-mlx-community/gemma-4-e4b-it-4bit}
       MAX_TOKENS: ${MAX_TOKENS:-8192}
-      LAYER_LOOP: ${LAYER_LOOP:-}
       HF_TOKEN: ${HF_TOKEN:-}
     volumes:
       - data:/data

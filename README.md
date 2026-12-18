@@ -34,9 +34,6 @@ network.*
 
 *Every MLP neuron and every residual-stream dimension, for one token, across all layers.*
 
-It also includes `viz/layer_loop.py`, an experiment that re-runs a block of layers several times per token
-(`LAYER_LOOP=16:28:3`).
-
 The model is served as a normal **OpenAI-compatible API** on port 8000, so you can also drive it from any
 chat client or agent and watch the activations in the viewer at the same time. Capture only runs while a viewer
 tab is open.
@@ -111,7 +108,6 @@ Convert each one as above and switch `MODEL` between them.
 | `PORT` | `8000` | OpenAI-compatible API |
 | `VIZ_PORT` | `8765` | Web viewer |
 | `MAX_TOKENS` | `8192` | Default max tokens per request |
-| `LAYER_LOOP` | empty | `START:END:LOOPS`, re-run layers START..END-1 LOOPS extra times |
 | `HF_TOKEN` | empty | Only for gated models |
 
 With Docker, put them in a `.env` file (see `.env.example`).
@@ -133,7 +129,6 @@ Because the hooks re-implement mlx-lm internals, they are tied to the pinned `ml
 ```
 viz/serve_viz.py     server + activation capture hooks
 viz/index.html       the viewer (no build step)
-viz/layer_loop.py    optional layer looping
 docs/screenshots/    images used in this README
 Dockerfile, compose*.yaml, docker/entrypoint.sh
 serve.sh             native run

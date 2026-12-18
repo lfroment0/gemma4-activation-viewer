@@ -44,7 +44,7 @@ tab is open.
 ## Quick start (Docker)
 
 ```bash
-git clone https://github.com/<you>/gemma4-activation-viewer
+git clone https://github.com/lfroment0/gemma4-activation-viewer
 cd gemma4-activation-viewer
 docker compose up --build
 ```

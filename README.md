@@ -7,6 +7,13 @@ and streams what happens inside every layer to a web page while the model genera
 It is meant for learning how transformers work. It ships **no model weights**: you pick a model on
 Hugging Face and it is downloaded on first start.
 
+![The viewer frozen on the step where Gemma 4 E4B predicts "Paris"](docs/screenshots/overview.png)
+
+*Asked "What is the capital of France?", the model is about to write " Paris". Left: the token's path through
+all 42 layers, with each layer's attention / MLP / per-layer-embedding update and what the model would predict if
+it stopped there. Right: the neurons that pushed hardest toward " Paris", and the token's trajectory through the
+layers.*
+
 What you can see, per generated token:
 
 - **Token journey**: the residual stream entering and leaving each of the 42 layers, split into the attention,
@@ -17,6 +24,15 @@ What you can see, per generated token:
 - **MLP neurons and residual stream**: heatmaps of the current token, layer activity over time
 - **Direct logit attribution**: which layers pushed the chosen token up
 - **Weights**: pooled |W| thumbnails of every weight matrix
+
+![Logit lens: " Paris" only becomes the prediction around layer 31](docs/screenshots/logit-lens.png)
+
+*Logit lens over the last few tokens: early layers predict noise, the answer forms in the last third of the
+network.*
+
+![MLP neuron and residual stream heatmaps for one token](docs/screenshots/heatmaps.png)
+
+*Every MLP neuron and every residual-stream dimension, for one token, across all layers.*
 
 It also includes `viz/layer_loop.py`, an experiment that re-runs a block of layers several times per token
 (`LAYER_LOOP=16:28:3`).
@@ -118,6 +134,7 @@ Because the hooks re-implement mlx-lm internals, they are tied to the pinned `ml
 viz/serve_viz.py     server + activation capture hooks
 viz/index.html       the viewer (no build step)
 viz/layer_loop.py    optional layer looping
+docs/screenshots/    images used in this README
 Dockerfile, compose*.yaml, docker/entrypoint.sh
 serve.sh             native run
 ```

@@ -1,0 +1,19 @@
+# docker compose up            -> http://localhost:8765 (viewer), http://localhost:8000/v1 (OpenAI API)
+# Ports are published on localhost only. Settings come from the environment or a .env file (see .env.example).
+services:
+  viewer:
+    build: .
+    image: gemma4-activation-viewer
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"
+      - "127.0.0.1:${VIZ_PORT:-8765}:8765"
+    environment:
+      MODEL: ${MODEL:-mlx-community/gemma-4-e4b-it-4bit}
+      MAX_TOKENS: ${MAX_TOKENS:-8192}
+      LAYER_LOOP: ${LAYER_LOOP:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - data:/data
+
+volumes:
+  data:

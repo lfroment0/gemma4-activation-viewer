@@ -1,0 +1,9 @@
+# Python deps for the viewer (Python 3.12).
+# The MLX backend itself is chosen per platform:
+#   macOS (Apple Silicon): mlx-lm pulls in mlx + mlx-metal automatically
+#   Linux / Docker:        install "mlx[cpu]==0.32.5" or "mlx[cuda12]==0.32.5" as well (the Dockerfile does this)
+mlx-lm==0.32.2
+mlx==0.32.5 ; sys_platform == "darwin"
+transformers==5.27.1
+huggingface_hub==2.7.0
+numpy==2.5.5

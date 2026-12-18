@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gemma live activations</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --page: #0b0b0b; --surface: #191919; --raise: #222; --ink: #efefef; --ink2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --accent: #338ced; --good: #53c556;
+    --c-attn: #338ced; --c-mlp: #e76624; --c-ple: #00a888;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; position: sticky; top: 0; z-index: 5;
+           background: var(--page); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  .status { display: flex; gap: 14px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; }
+  .dot.on { background: var(--good); }
+  form { display: flex; gap: 8px; margin-left: auto; flex: 1 1 360px; max-width: 620px; }
+  input[type=text] { flex: 1; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+                     border-radius: 6px; padding: 7px 10px; font: inherit; }
+  button { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px;
+           padding: 7px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--axis); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.small { padding: 3px 9px; font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .sub { color: var(--ink2); font-size: 12px; margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; }
+  .pill { font-size: 11px; color: var(--ink2); border: 1px solid var(--border); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+  .key { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink2); }
+  .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  select { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font: inherit; }
+
+  /* ---- token journey ---- */
+  .journey { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .jrow { display: grid; grid-template-columns: 22px 34px 156px 1fr 1fr 1fr 40px minmax(80px, 130px);
+          gap: 6px; align-items: center; height: 15px; border-radius: 3px; padding: 0 4px; }
+  .jrow.head { color: var(--ink2); height: auto; padding-bottom: 4px; font-size: 11px; }
+  .jrow.layer:hover { background: var(--raise); }
+  .jrow.layer.lit { background: #1b2c44; }
+  .jrow.layer.pulse { animation: pulse 0.35s ease-out both; }
+  @keyframes pulse { 0% { background: #1757ac; } 100% { background: transparent; } }
+  .ln { color: var(--ink2); text-align: right; }
+  .ty { font-size: 10px; color: var(--ink2); }
+  .ty.full { color: var(--ink); font-weight: 600; }
+  .wts { display: flex; gap: 2px; align-items: center; }
+  .wts canvas, .wts .none { width: 13px; height: 13px; image-rendering: pixelated; border-radius: 2px; display: block; }
+  .wts canvas { cursor: zoom-in; }
+  .wts .none { border: 1px dashed #474747; }
+  .wts .sep { width: 4px; }
+  .track { height: 9px; background: #232323; border-radius: 0 3px 3px 0; position: relative; overflow: hidden; }
+  .track b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 3px 3px 0; min-width: 1px; }
+  .turn { color: var(--ink2); text-align: right; }
+  .lens { font-family: var(--mono); font-size: 11px; white-space: pre; overflow: hidden; text-overflow: ellipsis;
+          border-radius: 3px; padding: 0 4px; }
+  .io { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; background: var(--raise);
+        border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+  .io .big { font-family: var(--mono); font-size: 15px; background: #0e3d7e; color: #fff; border-radius: 4px; padding: 1px 6px; white-space: pre; }
+  .io .meta { color: var(--ink2); font-size: 11.5px; }
+  .io canvas { width: 30px; height: 30px; image-rendering: pixelated; border-radius: 3px; cursor: zoom-in; }
+  .flow { color: var(--ink2); font-size: 11px; text-align: center; margin: 2px 0; }
+
+  /* ---- canvases ---- */
+  .plot { position: relative; display: grid; grid-template-columns: 34px 1fr; }
+  .ylab { position: relative; color: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ylab span { position: absolute; right: 6px; transform: translateY(-50%); }
+  .ylab i { position: absolute; right: 0; width: 3px; height: 3px; border-radius: 1px; background: var(--ink2); transform: translateY(-50%); }
+  canvas.hm { width: 100%; image-rendering: pixelated; display: block; border-radius: 4px; cursor: crosshair; }
+  canvas.free { width: 100%; display: block; cursor: crosshair; }
+  .legend { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 11px; margin-top: 8px; flex-wrap: wrap; }
+  .legend canvas { width: 140px; height: 8px; border-radius: 4px; }
+  .legend label { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+  .tokens { font-family: var(--mono); font-size: 12.5px; line-height: 1.9; max-height: 170px; overflow-y: auto;
+            white-space: pre-wrap; word-break: break-word; }
+  .tokens span { border-radius: 3px; padding: 1px 0; cursor: pointer; }
+  .tokens span:hover { background: #303030; }
+  .tokens span.sel { background: #1757ac; color: #fff; }
+  .tokens .prefill { color: var(--ink2); font-style: italic; }
+  .bars { display: grid; grid-template-columns: minmax(80px, 150px) 1fr 52px; gap: 6px 10px; align-items: center; font-variant-numeric: tabular-nums; }
+  .bars .tok { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: pre; text-align: right; }
+  .bars .bar { height: 12px; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .bars .val { color: var(--ink2); text-align: right; font-size: 12px; }
+  #tip { position: fixed; pointer-events: none; background: #262626; color: var(--ink); border: 1px solid var(--border);
+         border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; z-index: 10; white-space: nowrap;
+         font-variant-numeric: tabular-nums; box-shadow: 0 4px 16px rgba(0,0,0,.45); }
+  #tip canvas { width: 160px; height: 160px; image-rendering: pixelated; display: block; margin-top: 6px; border-radius: 4px; }
+  .empty { color: var(--ink2); padding: 24px 0; text-align: center; }
+  .stepper { display: flex; align-items: center; gap: 6px; padding: 8px 20px; position: sticky; top: 57px; z-index: 4;
+             background: #121212; border-bottom: 1px solid var(--border); flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .stepper .lbl { color: var(--ink2); font-size: 12px; margin: 0 4px 0 10px; }
+  .stepper .cur { font-family: var(--mono); background: var(--raise); border-radius: 4px; padding: 2px 8px; min-width: 150px; max-width: 260px;
+                  overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+  .stepper .hint { color: var(--ink2); font-size: 11.5px; margin-left: auto; }
+  .stepper kbd { font: 11px var(--mono); border: 1px solid var(--axis); border-radius: 3px; padding: 0 4px; color: var(--ink); }
+  .jrow.layer.sel { background: #1b2c44; box-shadow: inset 0 0 0 1px var(--accent); }
+  .rowmark { position: absolute; left: 34px; right: 0; border: 1.5px solid #efefef; border-radius: 2px; pointer-events: none; display: none; }
+  .insp { font-size: 12.5px; line-height: 1.55; }
+  .insp .title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .insp .tk { font-family: var(--mono); background: var(--raise); border-radius: 3px; padding: 0 5px; white-space: pre; }
+  .insp .step { display: grid; grid-template-columns: 22px 1fr; gap: 4px 8px; margin: 8px 0; }
+  .insp .step .n { color: var(--ink2); text-align: right; }
+  .insp .muted { color: var(--ink2); }
+  .insp .verdict { background: var(--raise); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+  .insp table { border-collapse: collapse; font-size: 11.5px; margin-top: 2px; }
+  .insp td { padding: 1px 10px 1px 0; font-variant-numeric: tabular-nums; }
+  input[type=number] { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font: inherit; width: 72px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 8px; }
+  .chip { font-family: var(--mono); font-size: 11.5px; background: var(--raise); border-radius: 4px; padding: 1px 6px; white-space: pre; }
+  .mixbar { display: flex; gap: 2px; height: 10px; margin: 4px 0 2px; }
+  .mixbar i { display: block; height: 10px; border-radius: 2px; }
+  .grp { margin-top: 10px; }
+  .grp .gh { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+  .grp .gh i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .ex { font-family: var(--mono); font-size: 11.5px; padding: 2px 0 2px 18px; white-space: pre-wrap; word-break: break-word; color: var(--ink2); }
+  .ex b { color: #0b0b0b; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+  .ex .v { color: var(--ink); font-family: system-ui; font-size: 11px; margin-left: 6px; }
+  .attr { margin-top: 10px; }
+  .attr table td { padding: 1px 10px 1px 0; }
+  .nlist { columns: 2; font-size: 11.5px; }
+  .nlist div { cursor: pointer; padding: 1px 0; break-inside: avoid; }
+  .nlist div:hover { color: var(--ink); background: var(--raise); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="model-name">Gemma 4</span> · live activations</h1>
+  <div class="status">
+    <span><span class="dot" id="dot"></span><span id="conn">connecting…</span></span>
+    <span id="phase">idle</span>
+    <span id="tps"></span>
+  </div>
+  <form id="pf">
+    <input type="text" id="prompt" placeholder="Send a test prompt (or use the API on :8000 from any client, every request shows up here)" autocomplete="off">
+    <button class="primary">Send</button>
+    <button type="button" id="live">● Live</button>
+  </form>
+</header>
+<div class="stepper" id="stepper">
+  <span class="lbl" style="margin-left:0">Token</span>
+  <button class="small" id="tok-first" title="first recorded step">⏮</button>
+  <button class="small" id="tok-prev" title="previous token (←)">◀</button>
+  <span class="cur" id="tok-cur">live</span>
+  <button class="small" id="tok-next" title="next token (→)">▶</button>
+  <button class="small" id="tok-last" title="latest token">⏭</button>
+  <span class="lbl">Layer</span>
+  <button class="small" id="lay-prev" title="previous layer (↑)">▲</button>
+  <span class="cur" id="lay-cur" style="min-width:90px">none</span>
+  <button class="small" id="lay-next" title="next layer (↓)">▼</button>
+  <span class="lbl">Auto-play</span>
+  <button class="small" id="play" title="play layer by layer, then the next token (space)">▶ Play</button>
+  <select id="speed"><option value="900">slow</option><option value="400" selected>medium</option><option value="140">fast</option></select>
+  <span class="hint"><kbd>←</kbd><kbd>→</kbd> token · <kbd>↑</kbd><kbd>↓</kbd> layer · <kbd>space</kbd> play · <kbd>esc</kbd> back to live</span>
+</div>
+
+<main>
+  <section class="card">
+    <div class="row"><h2>Token journey through the model</h2><span class="grow"></span>
+      <button class="small" id="replay">▶ Replay slowly</button></div>
+    <p class="sub">One token's path, top to bottom: it is embedded, each of the <span class="dim" data-k="nl">42</span> layers adds an attention, MLP and per-layer-embedding update to the residual stream, and the result is turned into a prediction. Bars show each update's size relative to the stream entering that layer. The tiny squares are the layer's actual weight matrices (|w| pooled to 32×32); hover to enlarge.</p>
+    <div class="io">
+      <span class="meta">IN</span>
+      <span><span class="big" id="in-tok">…</span> <span class="meta" id="in-meta"></span></span>
+      <canvas id="embed-thumb" width="32" height="32"></canvas>
+    </div>
+    <div class="flow">↓ embedding × √<span class="dim" data-k="hidden_raw">2560</span><span class="dim-ple">, plus a <span class="dim" data-k="ple">256</span>-d per-layer embedding for every layer</span></div>
+    <div class="journey" id="journey">
+      <div class="jrow head"><span class="ln">L</span><span>type</span><span title="attention q k v o · MLP gate up down · per-layer embedding gate, projection">weights</span>
+        <span class="key"><i style="background:var(--c-attn)"></i>attention</span>
+        <span class="key"><i style="background:var(--c-mlp)"></i>MLP</span>
+        <span class="key"><i style="background:var(--c-ple)"></i>per-layer emb.</span>
+        <span style="text-align:right">turn</span><span>would predict</span></div>
+    </div>
+    <div class="flow">↓ final RMSNorm → unembedding (shares the <span class="dim" data-k="vocab">262,144</span> × <span class="dim" data-k="hidden">2,560</span> embedding table) → softmax</div>
+    <div class="io">
+      <span class="meta">OUT</span>
+      <span><span class="big" id="out-tok">…</span> <span class="meta" id="out-meta"></span></span>
+      <span></span>
+    </div>
+  </section>
+
+  <div class="col">
+    <section class="card">
+      <h2>Step inspector</h2>
+      <div class="insp" id="insp"><p class="sub">Pick a token and a layer to see, in plain words, what that layer did to that token. Click a row in the token journey, a cell in the logit lens, or use the step bar above (<kbd style="font:11px var(--mono)">↑</kbd>/<kbd style="font:11px var(--mono)">↓</kbd>).</p></div>
+    </section>
+    <section class="card">
+      <div class="row"><h2>Trajectories through the layers</h2><span class="grow"></span>
+        <select id="traj-mode"><option value="depth">Depth-aligned</option><option value="pca">Main axes (PCA)</option></select></div>
+      <p class="sub" id="traj-sub"></p>
+      <canvas class="free" id="traj"></canvas>
+      <div class="legend"><span>layer 0</span><canvas id="ramp-depth"></canvas><span>layer <span class="dim" data-k="last">41</span></span>
+        <label><input type="checkbox" id="traj-trail" checked> previous tokens</label></div>
+    </section>
+    <section class="card">
+      <h2>Next-token prediction</h2>
+      <p class="sub" id="pred-sub">The model's top 8 candidates for the next token, by probability.</p>
+      <div class="bars" id="bars"></div>
+    </section>
+    <section class="card">
+      <h2>Generated tokens</h2>
+      <p class="sub">Click a token to freeze every view on it; ● Live resumes.</p>
+      <div class="tokens" id="tokens"><div class="empty">Waiting for a request…</div></div>
+    </section>
+  </div>
+
+  <section class="card wide">
+    <div class="row"><h2>Logit lens: what each layer would predict</h2><span class="grow"></span>
+      <label class="key" style="font-size:12px"><input type="checkbox" id="lens-on" checked> on <span id="lens-cost">(roughly halves generation speed)</span></label></div>
+    <p class="sub">Columns are the most recent tokens (oldest at left); rows are layers. Each cell is the token the model would output if it stopped after that layer, shaded by its probability. Early layers mostly echo the input; the answer forms further down. The top two label rows are the input token and the real output.</p>
+    <canvas class="free" id="lensgrid"></canvas>
+    <div class="legend"><span>0%</span><canvas id="ramp-prob"></canvas><span>100% probability</span></div>
+  </section>
+
+
+  <section class="card">
+    <h2>MLP neurons, current token</h2>
+    <p class="sub">Rows are layers (0 at top). Each cell is a group of <span class="dim" data-k="mlp_g">40</span> neurons (<span class="dim" data-k="mlp">10,240</span> per layer), showing the strongest one, in multiples of that layer's RMS.</p>
+    <div class="plot"><div class="ylab" id="ylab-mlp"></div><canvas class="hm" id="mlp"></canvas><div class="rowmark" id="mark-mlp"></div></div>
+    <div class="legend"><span>−</span><canvas class="ramp-div"></canvas><span>+</span><span id="scale-lbl"></span>
+      <label>contrast <input type="range" id="contrast" min="0.25" max="3" step="0.25" value="1"></label></div>
+  </section>
+  <section class="card">
+    <h2>Residual stream, current token</h2>
+    <p class="sub">Each layer's output vector (<span class="dim" data-k="hidden">2,560</span> dims, in groups of <span class="dim" data-k="res_g">10</span>): the running representation each layer reads from and writes back to.</p>
+    <div class="plot"><div class="ylab" id="ylab-res"></div><canvas class="hm" id="res"></canvas><div class="rowmark" id="mark-res"></div></div>
+    <div class="legend"><span>−</span><canvas class="ramp-div"></canvas><span>+</span><span id="scale-lbl-res"></span>
+      <span class="pill">▪ = full-attention layer</span></div>
+  </section>
+
+  <section class="card wide">
+    <div class="row"><h2>Layer activity over time</h2><span class="grow"></span>
+      <select id="metric"><option value="mlp_rms">MLP activation strength</option><option value="res_rms">Residual stream size</option><option value="turn">How much the layer turns the token</option></select></div>
+    <p class="sub">x = most recent forward passes (newest at right), y = layer. Each row is scaled to its own maximum in the window, so you see when a layer is relatively busy. Click a column to inspect that step.</p>
+    <div class="plot"><div class="ylab" id="ylab-wf"></div><canvas class="hm" id="wf"></canvas><div class="rowmark" id="mark-wf"></div></div>
+    <div class="legend"><span>quiet</span><canvas id="ramp-seq"></canvas><span>busy (for that layer)</span></div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+// ================= color =================
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const MID = hex('#383838'), NEG = hex('#6aabf1'), POS = hex('#eb6263');
+const SEQ = ['#0e3d7e','#1757ac','#2370cd','#338ced','#6aabf1','#9dc8f7','#cce3fd'].map(hex);
+const PROB = ['#232323','#0e3d7e','#1757ac','#2370cd','#338ced','#6aabf1','#9dc8f7'].map(hex);  // cells under text
+const DEPTH = ['#cce3fd','#9dc8f7','#6aabf1','#338ced','#2370cd','#1757ac'].map(hex);         // layer 0 → 41
+const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const rgb = c => `rgb(${c.map(Math.round).join(',')})`;
+function ramp(stops, t) { t = Math.max(0, Math.min(1, t)) * (stops.length - 1); const i = Math.min(stops.length - 2, Math.floor(t)); return lerp(stops[i], stops[i + 1], t - i); }
+function divColor(v, s) { const t = Math.max(-1, Math.min(1, v / s)); return t < 0 ? lerp(MID, NEG, -t) : lerp(MID, POS, t); }
+const seqColor = t => ramp(SEQ, t);
+function drawRamp(c, fn) {
+  c.width = 140; c.height = 1; const x = c.getContext('2d'), img = x.createImageData(140, 1);
+  for (let i = 0; i < 140; i++) { const [r,g,b] = fn(i / 139); img.data.set([r,g,b,255], i * 4); }
+  x.putImageData(img, 0, 0);
+}
+document.querySelectorAll('.ramp-div').forEach(c => drawRamp(c, t => divColor(t * 2 - 1, 1)));
+drawRamp(document.getElementById('ramp-seq'), seqColor);
+drawRamp(document.getElementById('ramp-prob'), t => ramp(PROB, t));
+drawRamp(document.getElementById('ramp-depth'), t => ramp(DEPTH, t));
+
+// ================= state =================
+const HIST = 240, FRAME_MAX = 1000, TRAIL = 24, LENS_COLS = 22;
+let selLayer = null, playTimer = null;
+let meta = {bins: 256, clip: 8}, weights = null, frames = [], pinned = null, rateEma = null, lastDecodeT = null, lastT = 0;
+const $ = id => document.getElementById(id);
+const contrast = () => +$('contrast').value;
+const SAT = {mlp: 8, res: 4};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const show = t => (t ?? '').replace(/\n/g, '↵').replace(/\t/g, '⇥').replace(/ /g, '·') || '∅';
+function i8(b64) { const s = atob(b64), a = new Int8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = (s.charCodeAt(i) << 24) >> 24; return a; }
+function u8(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+const turnDeg = c => Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI;
+function prepare(f) {
+  f._mlp = i8(f.mlp); f._res = i8(f.res);
+  const k = f.traj_clip / 127; f._traj = Float32Array.from(i8(f.traj), v => v * k);
+  f.turn = f.cos.map(turnDeg);
+}
+
+// ================= tooltips =================
+const tip = $('tip');
+function placeTip(e) { tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px'; }
+function tipAt(e, html) { tip.innerHTML = html; placeTip(e); }
+function hideTip() { tip.style.display = 'none'; }
+
+// ================= weight thumbnails =================
+function paintThumb(canvas, m) {
+  const n = weights.thumb, px = u8(m.img); canvas.width = n; canvas.height = n;
+  let lo = 255, hi = 0; for (const v of px) { if (v < lo) lo = v; if (v > hi) hi = v; }   // stretch to this matrix's own range
+  const ctx = canvas.getContext('2d'), img = ctx.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) { const [r,g,b] = seqColor((px[i] - lo) / Math.max(1, hi - lo)); img.data.set([r,g,b,255], i * 4); }
+  ctx.putImageData(img, 0, 0);
+}
+const MATS = [['q','attention query'],['k','attention key'],['v','attention value'],['o','attention output'],null,
+              ['gate','MLP gate'],['up','MLP up'],['down','MLP down'],null,['ple_gate','per-layer emb. gate'],['ple_proj','per-layer emb. projection']];
+function thumbTip(e, title, m, extra = '') {
+  const c = document.createElement('canvas'); paintThumb(c, m);
+  tip.innerHTML = `<b>${title}</b><br>${m.shape[0].toLocaleString()} × ${m.shape[1].toLocaleString()} = ${(m.shape[0]*m.shape[1]/1e6).toFixed(2)} M weights · ${m.bits}-bit${extra}<br>mean |w| ${m.mean_abs.toExponential(2)} · std ${m.std.toExponential(2)}<br><span style="color:var(--ink2)">mean |w| per block, stretched from this matrix's smallest (dark) to largest (light) block</span>`;
+  tip.appendChild(c); placeTip(e);
+}
+
+// ================= token journey (rows built once, updated in place) =================
+const jrows = [];
+const pct = (a, b) => `${(a / Math.max(b, 1e-6) * 100).toFixed(0)}% of the stream`;
+function setType(r, type) { const ty = r.children[1]; ty.textContent = type === 'full_attention' ? 'FULL' : 'slide'; ty.className = 'ty' + (type === 'full_attention' ? ' full' : ''); }
+function buildJourney(nl) {
+  if (jrows.length === nl) return;
+  const box = $('journey'); box.querySelectorAll('.layer').forEach(r => r.remove()); jrows.length = 0;
+  for (let l = 0; l < nl; l++) {
+    const r = document.createElement('div'); r.className = 'jrow layer';
+    r.innerHTML = `<span class="ln">${l}</span><span class="ty"></span><span class="wts"></span>
+      <div class="track"><b style="background:var(--c-attn)"></b></div><div class="track"><b style="background:var(--c-mlp)"></b></div>
+      <div class="track"><b style="background:var(--c-ple)"></b></div><span class="turn"></span><span class="lens"></span>`;
+    r.onmousemove = e => { if (e.target.tagName !== 'CANVAS') layerTip(e, l); };
+    r.onmouseleave = hideTip;
+    r.onclick = () => stepTo(current(), l);
+    r.style.cursor = 'pointer';
+    box.appendChild(r); jrows.push(r);
+  }
+  fillWeights();
+}
+const DIMS = {nl: 42, last: 41};
+function trajSub(mode) {  // the texts below are written for 42 layers; use the loaded model's depth
+  return TRAJ_SUB[mode].replaceAll('42 layers', `${DIMS.nl} layers`).replaceAll('layer 41', `layer ${DIMS.last}`);
+}
+function applyDims() {
+  const nl = weights.layers.length, fmt = n => n.toLocaleString('en-US');
+  Object.assign(DIMS, {nl, last: nl - 1});
+  const mlpW = weights.layers[0]?.mats?.gate?.shape[0], bins = meta.bins || 256;
+  const v = {nl, last: nl - 1, hidden: fmt(weights.hidden), hidden_raw: weights.hidden, vocab: fmt(weights.vocab), ple: weights.ple_dim,
+             res_g: Math.floor(weights.hidden / bins), mlp: mlpW ? fmt(mlpW) : '?', mlp_g: mlpW ? Math.floor(mlpW / bins) : '?'};
+  document.querySelectorAll('.dim').forEach(e => { if (v[e.dataset.k] != null) e.textContent = v[e.dataset.k]; });
+  document.querySelectorAll('.dim-ple').forEach(e => { e.style.display = weights.ple_dim ? '' : 'none'; });
+  const name = String(weights.model).replace(/\/+$/, '').split('/').pop();
+  $('model-name').textContent = name; document.title = `${name} · live activations`;
+  $('traj-sub').textContent = trajSub($('traj-mode').value);
+}
+function fillWeights() {
+  applyDims();
+  if (!weights || !jrows.length) return;
+  weights.layers.forEach((L, l) => {
+    const r = jrows[l]; if (!r) return;
+    setType(r, L.type);
+    const w = r.children[2]; w.innerHTML = '';
+    MATS.forEach(mk => {
+      if (!mk) { w.insertAdjacentHTML('beforeend', '<span class="sep"></span>'); return; }
+      const m = L.mats[mk[0]];
+      if (!m) { w.insertAdjacentHTML('beforeend', `<span class="none" title="${mk[1]}: ${mk[0] === 'k' || mk[0] === 'v' ? "none, this layer reuses an earlier layer's keys/values" : 'not present'}"></span>`); return; }
+      const c = document.createElement('canvas'); paintThumb(c, m);
+      c.onmousemove = e => { e.stopPropagation(); thumbTip(e, `Layer ${l} · ${mk[1]}`, m); };
+      c.onmouseleave = hideTip; w.appendChild(c);
+    });
+  });
+  const ec = $('embed-thumb'); paintThumb(ec, weights.embed);
+  ec.onmousemove = e => thumbTip(e, 'Token embedding table (also used as the output unembedding)', weights.embed, `<br>${weights.vocab.toLocaleString()} tokens × ${weights.hidden.toLocaleString()} dims`);
+  ec.onmouseleave = hideTip;
+}
+function layerTip(e, l) {
+  const f = current(); if (!f) return; const L = weights?.layers[l];
+  tipAt(e, `<b>Layer ${l}</b> · ${f.types[l] === 'full_attention' ? 'full attention (sees the whole context)' : 'sliding window (sees the last 512 tokens)'}${L ? `<br>${L.heads} query heads, ${L.kv_heads} KV head${L.kv_heads > 1 ? 's' : ''}, head dim ${L.head_dim}${L.kv_shared ? ' · reuses earlier keys/values' : ''}<br>${(L.params / 1e6).toFixed(1)} M weights in this layer` : ''}
+    <br><br>stream entering: |x| = ${f.in_norm[l].toFixed(1)}<br>
+    <span style="color:var(--c-attn)">■</span> attention update ${f.attn_n[l].toFixed(1)} (${pct(f.attn_n[l], f.in_norm[l])})<br>
+    <span style="color:var(--c-mlp)">■</span> MLP update ${f.mlp_n[l].toFixed(1)} (${pct(f.mlp_n[l], f.in_norm[l])})<br>
+    <span style="color:var(--c-ple)">■</span> per-layer emb. update ${f.ple_n[l].toFixed(1)} (${pct(f.ple_n[l], f.in_norm[l])})<br>
+    leaving: |x| = ${f.out_norm[l].toFixed(1)}, direction turned ${f.turn[l].toFixed(1)}°<br>
+    ${f.lens ? `logit lens: “${esc(show(f.lens[l][0]))}” at ${(f.lens[l][1] * 100).toFixed(1)}%` : 'logit lens is off'}`);
+}
+function drawJourney(f, animate) {
+  buildJourney(f.nl);
+  for (let l = 0; l < f.nl; l++) {
+    const r = jrows[l], ref = Math.max(f.in_norm[l], 1e-6), bars = r.querySelectorAll('.track b');
+    [f.attn_n[l], f.mlp_n[l], f.ple_n[l]].forEach((v, i) => bars[i].style.width = Math.min(100, v / ref * 100) + '%');
+    r.children[6].textContent = f.turn[l].toFixed(0) + '°';
+    const lc = r.children[7];
+    if (f.lens) { const [tok, p] = f.lens[l];
+      lc.textContent = show(tok) + ' ' + Math.round(p * 100) + '%';
+      lc.style.background = rgb(ramp(PROB, p)); lc.style.color = p > 0.55 ? '#0b0b0b' : 'var(--ink)'; }
+    else { lc.textContent = 'lens off'; lc.style.background = 'transparent'; lc.style.color = 'var(--ink2)'; }
+    if (!weights) setType(r, f.types[l]);
+    if (animate) { r.classList.remove('pulse'); void r.offsetWidth; r.style.animationDelay = `${l * 9}ms`; r.classList.add('pulse'); }
+  }
+  $('in-tok').textContent = f.in != null ? show(f.in) : `${f.L.toLocaleString()}-token prompt chunk`;
+  $('in-meta').textContent = f.in != null ? `token id ${f.in_id} · embedding norm ${f.in_norm[0].toFixed(1)}` : `showing its last token · embedding norm ${f.in_norm[0].toFixed(1)}`;
+  $('out-tok').textContent = show(f.top[0][0]);
+  $('out-meta').textContent = `${(f.top[0][1] * 100).toFixed(1)}% · runner-up “${show(f.top[1]?.[0])}” ${((f.top[1]?.[1] ?? 0) * 100).toFixed(1)}%`;
+}
+let replayTimer = null;
+$('replay').onclick = () => {
+  const f = current(); if (!f) return;
+  if (!pinned) { pinned = f; schedule(); }
+  clearInterval(replayTimer); let l = -1;
+  replayTimer = setInterval(() => {
+    jrows.forEach(r => r.classList.remove('lit')); l++;
+    if (l >= jrows.length) { clearInterval(replayTimer); return; }
+    jrows[l].classList.add('lit');
+  }, 110);
+};
+
+// ================= trajectories (PCA in the browser, on 64-d projections) =================
+let basis = null, bases = {}, trajPts = [];
+const TRAJ_SUB = {
+  depth: "Each line is one token's representation moving through the 42 layers (direction only). Horizontal: the average direction from layer 0 to layer 41, so paths travel left to right as they go deeper. Vertical: the biggest remaining difference between tokens. The current token is in color, light at layer 0 to dark at layer 41; the previous 24 tokens are gray. Hover or click a point.",
+  pca: "Each line is one token's representation moving through the 42 layers (direction only), projected onto the 2 directions along which all plotted points differ most. These need not line up with depth, so paths can fold back. The current token is in color, light at layer 0 to dark at layer 41; the previous 24 tokens are gray. Hover or click a point."
+};
+function pca(points, D, fixed = null, prev = null) {  // top-2 axes by power iteration (warm-started); `fixed` pins axis 1
+  const n = points.length / D, mean = new Float64Array(D);
+  for (let i = 0; i < n; i++) for (let d = 0; d < D; d++) mean[d] += points[i * D + d] / n;
+  const C = new Float64Array(D * D);
+  for (let i = 0; i < n; i++) for (let a = 0; a < D; a++) { const xa = points[i * D + a] - mean[a];
+    for (let b = a; b < D; b++) C[a * D + b] += xa * (points[i * D + b] - mean[b]); }
+  for (let a = 0; a < D; a++) for (let b = 0; b < a; b++) C[a * D + b] = C[b * D + a];
+  const vecs = fixed ? [fixed] : [];
+  for (let k = vecs.length; k < 2; k++) {
+    let v = prev?.vecs[k] ? Float64Array.from(prev.vecs[k]) : Float64Array.from({length: D}, (_, i) => Math.sin(i * (k + 1.7) + 0.3));
+    for (let it = 0; it < 40; it++) {
+      const w = new Float64Array(D);
+      for (let a = 0; a < D; a++) { let s = 0; for (let b = 0; b < D; b++) s += C[a * D + b] * v[b]; w[a] = s; }
+      vecs.forEach(u => { let d = 0; for (let a = 0; a < D; a++) d += w[a] * u[a]; for (let a = 0; a < D; a++) w[a] -= d * u[a]; });
+      let nrm = 0; for (let a = 0; a < D; a++) nrm += w[a] * w[a]; nrm = Math.sqrt(nrm) || 1;
+      for (let a = 0; a < D; a++) w[a] /= nrm; v = w;
+    }
+    if (prev?.vecs[k]) { let d = 0; for (let a = 0; a < D; a++) d += v[a] * prev.vecs[k][a]; if (d < 0) for (let a = 0; a < D; a++) v[a] = -v[a]; }
+    vecs.push(v);
+  }
+  return {mean, vecs};
+}
+function decodeFrames() { return frames.filter(f => f.in != null); }
+function drawTraj() {
+  const c = $('traj'), ctx = c.getContext('2d'), W = c.clientWidth, H = 400, dpr = devicePixelRatio || 1;
+  if (c.width !== Math.round(W * dpr) || c.height !== H * dpr) { c.width = Math.round(W * dpr); c.height = H * dpr; c.style.height = H + 'px'; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const cur = current(); if (!cur) return;
+  const dec = decodeFrames(), ci = dec.indexOf(cur), endI = ci >= 0 ? ci : dec.length;
+  const trail = $('traj-trail').checked ? dec.slice(Math.max(0, endI - TRAIL), endI).filter(f => f.nl === cur.nl) : [];
+  const set = [...trail, cur], D = cur.traj_d, nl = cur.nl;
+  const pts = new Float32Array(set.length * nl * D); set.forEach((f, i) => pts.set(f._traj, i * nl * D));
+  const mode = $('traj-mode').value; $('traj-sub').textContent = trajSub(mode);
+  let fixed = null;
+  if (mode === 'depth') {                       // axis 1 = mean(layer 41) − mean(layer 0) over the plotted tokens
+    fixed = new Float64Array(D);
+    set.forEach(f => { for (let d = 0; d < D; d++) fixed[d] += f._traj[(nl - 1) * D + d] - f._traj[d]; });
+    let nrm = 0; for (let d = 0; d < D; d++) nrm += fixed[d] * fixed[d]; nrm = Math.sqrt(nrm) || 1;
+    for (let d = 0; d < D; d++) fixed[d] /= nrm;
+  }
+  basis = bases[mode] = pca(pts, D, fixed, bases[mode]);
+  const proj = f => Array.from({length: nl}, (_, l) => basis.vecs.map(v => { let s = 0; for (let d = 0; d < D; d++) s += (f._traj[l * D + d] - basis.mean[d]) * v[d]; return s; }));
+  const paths = set.map(proj), all = paths.flat();
+  const x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])), y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1])), pad = 28;
+  const sx = v => pad + (v - x0) / ((x1 - x0) || 1) * (W - 2 * pad), sy = v => H - pad - (v - y0) / ((y1 - y0) || 1) * (H - 2 * pad);
+  const [ax1, ax2] = mode === 'depth' ? [`deeper (layer 0 → ${DIMS.last} direction) →`, 'main remaining variation →'] : ['main axis 1 →', 'main axis 2 →'];
+  ctx.fillStyle = '#9c9c9c'; ctx.font = '11px system-ui'; ctx.fillText(ax1, W - ctx.measureText(ax1).width - 8, H - 8);
+  ctx.save(); ctx.translate(12, 8 + ctx.measureText(ax2).width); ctx.rotate(-Math.PI / 2); ctx.fillText(ax2, 0, 0); ctx.restore();
+  trajPts = [];
+  paths.forEach((p, i) => {
+    const f = set[i], isCur = f === cur;
+    if (!isCur) {
+      ctx.strokeStyle = `rgba(156,156,156,${0.10 + 0.35 * (i + 1) / set.length})`; ctx.lineWidth = 1;
+      ctx.beginPath(); p.forEach((q, l) => l ? ctx.lineTo(sx(q[0]), sy(q[1])) : ctx.moveTo(sx(q[0]), sy(q[1]))); ctx.stroke();
+      ctx.fillStyle = 'rgba(156,156,156,0.6)'; ctx.beginPath(); ctx.arc(sx(p[nl - 1][0]), sy(p[nl - 1][1]), 2, 0, 7); ctx.fill();
+    }
+    p.forEach((q, l) => trajPts.push({x: sx(q[0]), y: sy(q[1]), f, l, cur: isCur}));
+  });
+  const p = paths[paths.length - 1];
+  ctx.lineWidth = 2;
+  for (let l = 1; l < nl; l++) { ctx.strokeStyle = rgb(ramp(DEPTH, l / (nl - 1))); ctx.beginPath(); ctx.moveTo(sx(p[l - 1][0]), sy(p[l - 1][1])); ctx.lineTo(sx(p[l][0]), sy(p[l][1])); ctx.stroke(); }
+  for (let l = 0; l < nl; l++) { const end = l === 0 || l === nl - 1;
+    ctx.fillStyle = rgb(ramp(DEPTH, l / (nl - 1))); ctx.strokeStyle = '#191919'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx(p[l][0]), sy(p[l][1]), end ? 5 : 3, 0, 7); ctx.fill(); ctx.stroke(); }
+  if (selLayer != null && p[selLayer]) { const q = p[selLayer]; ctx.strokeStyle = '#f2a600'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(sx(q[0]), sy(q[1]), 9, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#efefef'; ctx.font = '12px system-ui';
+  const lbl = (q, t, dy) => { const w = ctx.measureText(t).width; ctx.fillText(t, Math.max(4, Math.min(sx(q[0]) + 8, W - w - 6)), Math.max(14, Math.min(sy(q[1]) + dy, H - 6))); };
+  lbl(p[0], `layer 0: “${show(cur.in)}”`, -9); lbl(p[nl - 1], `layer ${nl - 1} → “${show(cur.top[0][0])}”`, 16);
+  if (selLayer != null && selLayer > 0 && selLayer < nl - 1) { ctx.fillStyle = '#f2a600'; lbl(p[selLayer], `layer ${selLayer}`, -12); }
+}
+function nearestTraj(e, curBias) {
+  const r = $('traj').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 144; trajPts.forEach(p => { const d = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.cur ? 0 : curBias); if (d < bd) { bd = d; best = p; } });
+  return best;
+}
+$('traj').onmousemove = e => { const b = nearestTraj(e, 30); if (!b) return hideTip();
+  tipAt(e, `token “${esc(show(b.f.in))}” · after layer ${b.l}${b.f.lens ? `<br>would predict “${esc(show(b.f.lens[b.l][0]))}” (${(b.f.lens[b.l][1] * 100).toFixed(1)}%)` : ''}${b.cur ? '' : '<br><span style="color:var(--ink2)">click to inspect this token</span>'}`); };
+$('traj').onclick = e => { const b = nearestTraj(e, 0); if (b) stepTo(b.f, b.l); };
+$('traj').onmouseleave = hideTip; $('traj-trail').onchange = () => schedule(); $('traj-mode').onchange = () => schedule();
+$('traj-sub').textContent = trajSub('depth');
+
+// ================= logit lens grid =================
+let lensCells = [];
+function drawLens() {
+  const c = $('lensgrid'), ctx = c.getContext('2d'), cur = current(); if (!cur) return;
+  const dec = decodeFrames().filter(f => f.lens || f === cur), ci = dec.indexOf(cur), endI = ci >= 0 ? ci + 1 : dec.length;
+  const cols = dec.slice(Math.max(0, endI - LENS_COLS), endI).filter(f => f.lens);
+  const nl = cur.nl, rowH = 14, headH = 34, labW = 46, W = c.clientWidth, H = headH + nl * rowH + 4, dpr = devicePixelRatio || 1;
+  if (c.width !== Math.round(W * dpr) || c.height !== H * dpr) { c.width = Math.round(W * dpr); c.height = H * dpr; c.style.height = H + 'px'; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); lensCells = [];
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#9c9c9c'; ctx.font = '10.5px system-ui';
+  ctx.fillText('input', labW - 4, 9); ctx.fillText('output', labW - 4, 24);
+  for (let l = 0; l < nl; l += 6) ctx.fillText(l, labW - 4, headH + l * rowH + rowH / 2);
+  ctx.fillText(nl - 1, labW - 4, headH + (nl - 1) * rowH + rowH / 2);
+  if (!cols.length) { ctx.textAlign = 'left'; ctx.fillText($('lens-on').checked ? 'Fills in as the model generates tokens.' : 'Logit lens is off.', labW + 8, headH + 20); return; }
+  const cw = (W - labW) / LENS_COLS, off = 0;
+  ctx.font = '10.5px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
+  const fit = (t, w) => { t = show(t); while (t.length > 1 && ctx.measureText(t).width > w - 4) t = t.slice(0, -1); return t; };
+  cols.forEach((f, j) => {
+    const x = labW + (j + off) * cw, sel = f === cur;
+    ctx.fillStyle = sel ? '#efefef' : '#9c9c9c'; ctx.fillText(fit(f.in, cw), x + cw / 2, 9);
+    ctx.fillStyle = sel ? '#53c556' : '#efefef'; ctx.fillText(fit(f.top[0][0], cw), x + cw / 2, 24);
+    for (let l = 0; l < f.nl; l++) {
+      const [tok, p] = f.lens[l], y = headH + l * rowH;
+      ctx.fillStyle = rgb(ramp(PROB, p)); ctx.fillRect(x + 1, y + 1, cw - 2, rowH - 2);
+      ctx.fillStyle = p > 0.55 ? '#0b0b0b' : '#efefef'; ctx.fillText(fit(tok, cw), x + cw / 2, y + rowH / 2 + 0.5);
+      lensCells.push({x, y, w: cw, h: rowH, f, l});
+    }
+    if (sel) { ctx.strokeStyle = '#efefef'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, 1, cw - 1.5, H - 3); }
+    if (sel && selLayer != null) { ctx.strokeStyle = '#f2a600'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, headH + selLayer * rowH + 1, cw - 2, rowH - 2); }
+  });
+  if (selLayer != null) { ctx.fillStyle = 'rgba(239,239,239,0.07)'; ctx.fillRect(labW, headH + selLayer * rowH, W - labW, rowH);
+    ctx.fillStyle = '#f2a600'; ctx.textAlign = 'right'; ctx.font = '600 10.5px system-ui'; ctx.fillText('▶ ' + selLayer, labW - 4, headH + selLayer * rowH + rowH / 2); }
+}
+function lensCellAt(e) { const r = $('lensgrid').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  return lensCells.find(c => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h); }
+$('lensgrid').onmousemove = e => { const c = lensCellAt(e); if (!c) return hideTip();
+  tipAt(e, `after “${esc(show(c.f.in))}” · layer ${c.l}<br>would predict <b>“${esc(show(c.f.lens[c.l][0]))}”</b> at ${(c.f.lens[c.l][1] * 100).toFixed(1)}%<br>actual output: “${esc(show(c.f.top[0][0]))}”`); };
+$('lensgrid').onclick = e => { const c = lensCellAt(e); if (c) stepTo(c.f, c.l); };
+$('lensgrid').onmouseleave = hideTip;
+
+// ================= heatmaps + waterfall =================
+function sizeCanvas(c, w, h, rowPx) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } c.style.height = (h * rowPx) + 'px'; }
+function yLabels(el, f, rowPx) {
+  if (el.dataset.nl == f.nl) return;
+  el.dataset.nl = f.nl; el.style.height = (f.nl * rowPx) + 'px'; el.innerHTML = '';
+  for (let l = 0; l < f.nl; l++) { const y = (l + 0.5) * rowPx;
+    if (l % 6 === 0 || l === f.nl - 1) el.insertAdjacentHTML('beforeend', `<span style="top:${y}px">${l}</span>`);
+    if (f.types[l] === 'full_attention') el.insertAdjacentHTML('beforeend', `<i style="top:${y}px"></i>`); }
+}
+function drawHeat(id, f, key) {
+  const c = $(id), bins = meta.bins, nl = f.nl, rowPx = 7; sizeCanvas(c, bins, nl, rowPx); yLabels($('ylab-' + id), f, rowPx);
+  const q = f['_' + key], k = meta.clip / 127, s = SAT[key] / contrast(), ctx = c.getContext('2d'), img = ctx.createImageData(bins, nl);
+  for (let i = 0; i < bins * nl; i++) { const [r,g,b] = divColor(q[i] * k, s); img.data.set([r,g,b,255], i * 4); }
+  ctx.putImageData(img, 0, 0);
+}
+function wfWindow() { const cur = current(), i = pinned ? frames.indexOf(pinned) : frames.length - 1;
+  const end = Math.min(frames.length, Math.max(i + 1 + Math.floor(HIST / 4), HIST)); return frames.slice(Math.max(0, end - HIST), end); }
+function drawWaterfall() {
+  const win = wfWindow(), c = $('wf'), key = $('metric').value, last = win[win.length - 1]; if (!last) return;
+  const nl = last.nl, rowPx = 4; sizeCanvas(c, HIST, nl, rowPx); yLabels($('ylab-wf'), last, rowPx);
+  const ctx = c.getContext('2d'), img = ctx.createImageData(HIST, nl), off = HIST - win.length, mx = new Array(nl).fill(1e-9);
+  win.forEach(f => f[key].forEach((v, l) => { if (v > mx[l]) mx[l] = v; }));
+  for (let x = 0; x < HIST; x++) for (let l = 0; l < nl; l++) {
+    const f = win[x - off], p = (l * HIST + x) * 4;
+    if (!f || f.nl !== nl) { img.data.set([25,25,25,255], p); continue; }
+    const [r,g,b] = seqColor(f[key][l] / mx[l]); img.data.set([r,g,b,255], p);
+  }
+  if (pinned) { const x = win.indexOf(pinned) + off; if (x >= off) for (let l = 0; l < nl; l++) img.data.set([239,239,239,255], (l * HIST + x) * 4); }
+  ctx.putImageData(img, 0, 0);
+}
+function drawBars(f) {
+  $('bars').innerHTML = f.top.map(([t, p]) =>
+    `<div class="tok" title="${esc(t)}">${esc(show(t))}</div><div><div class="bar" style="width:${(p * 100).toFixed(1)}%"></div></div><div class="val">${(p * 100).toFixed(1)}%</div>`).join('');
+  $('pred-sub').textContent = f.in != null ? `After “${show(f.in)}”, the model's top 8 candidates for the next token.`
+    : `After reading a ${f.L.toLocaleString()}-token prompt chunk, the model's top 8 candidates for the next token.`;
+}
+function heatHover(id, key) {
+  const c = $(id);
+  c.onmousemove = e => {
+    const f = current(); if (!f) return;
+    const r = c.getBoundingClientRect(), b = Math.floor((e.clientX - r.left) / r.width * meta.bins), l = Math.floor((e.clientY - r.top) / r.height * f.nl);
+    if (b < 0 || l < 0 || b >= meta.bins || l >= f.nl) return;
+    const n = key === 'mlp' ? Math.floor(f.mlp_w[l] / meta.bins) : 10, v = f['_' + key][l * meta.bins + b] * meta.clip / 127;
+    const rms = (key === 'mlp' ? f.mlp_rms : f.res_rms)[l];
+    tipAt(e, `<b>Layer ${l}</b> · ${f.types[l] === 'full_attention' ? 'full attention' : 'sliding window'}<br>${key === 'mlp' ? 'neurons' : 'dims'} ${b * n}–${b * n + n - 1}<br>strongest: <b>${fmtRms(v)}</b> (layer RMS ${rms.toFixed(3)})`);
+  };
+  c.onmouseleave = hideTip;
+}
+heatHover('mlp', 'mlp'); heatHover('res', 'res');
+['mlp', 'res'].forEach(id => $(id).onclick = e => { const f = current(); if (!f) return; const r = $(id).getBoundingClientRect();
+  stepTo(f, Math.min(f.nl - 1, Math.floor((e.clientY - r.top) / r.height * f.nl))); });
+const wfFrame = e => { const r = $('wf').getBoundingClientRect(), win = wfWindow(); return win[Math.floor((e.clientX - r.left) / r.width * HIST) - (HIST - win.length)]; };
+$('wf').onmousemove = e => { const f = wfFrame(e); if (!f) return hideTip();
+  const r = $('wf').getBoundingClientRect(), l = Math.floor((e.clientY - r.top) / r.height * f.nl), key = $('metric').value;
+  const name = {mlp_rms: 'MLP RMS', res_rms: 'residual RMS', turn: 'turned by'}[key];
+  tipAt(e, `${f.in != null ? `token “${esc(show(f.in))}”` : `prompt chunk, ${f.L.toLocaleString()} tokens`}<br>layer ${l}: ${name} <b>${f[key][l]?.toFixed(key === 'turn' ? 1 : 3)}${key === 'turn' ? '°' : ''}</b><br><span style="color:var(--ink2)">click to inspect this step</span>`); };
+$('wf').onclick = e => { const f = wfFrame(e); if (f) { pinned = f; schedule(); } };
+$('wf').onmouseleave = hideTip;
+
+// ================= render loop =================
+function current() { return pinned ?? frames[frames.length - 1]; }
+let dirty = false, animateNext = false;
+function render() {
+  dirty = false; const f = current(); if (!f) return;
+  drawJourney(f, animateNext); animateNext = false;
+  drawTraj(); drawLens(); drawHeat('mlp', f, 'mlp'); drawHeat('res', f, 'res'); drawWaterfall(); drawBars(f);
+  $('scale-lbl').textContent = `±${+(SAT.mlp / contrast()).toFixed(1)}× RMS`;
+  $('scale-lbl-res').textContent = `±${+(SAT.res / contrast()).toFixed(1)}× RMS`;
+  document.querySelectorAll('.tokens span').forEach(s => s.classList.toggle('sel', +s.dataset.i === f._id));
+  $('live').textContent = pinned ? '▶ Back to live' : '● Live';
+  jrows.forEach((r, l) => r.classList.toggle('sel', l === selLayer));
+  [['mark-mlp', 7], ['mark-res', 7], ['mark-wf', 4]].forEach(([id, px]) => { const m = $(id);
+    if (selLayer == null) { m.style.display = 'none'; return; }
+    m.style.display = 'block'; m.style.top = (selLayer * px - 1.5) + 'px'; m.style.height = (px + 3) + 'px'; });
+  const idx = frames.indexOf(f);
+  $('tok-cur').textContent = pinned ? `${idx + 1}/${frames.length}  ${f.in != null ? show(f.in) : `[prompt chunk, ${f.L} tok]`}` : `live  ${f.in != null ? show(f.in) : ''}`;
+  $('lay-cur').textContent = selLayer == null ? 'none' : `${selLayer} / ${f.nl - 1}`;
+  drawInspector(f, selLayer);
+}
+
+// ================= step-through =================
+function stepTo(f, l) { if (!f) return; pinned = f; if (l !== undefined) selLayer = l; schedule(); }
+function stepTok(d) { const f = current(); if (!f) return; const i = frames.indexOf(f) + d;
+  if (i >= 0 && i < frames.length) stepTo(frames[i]); }
+function stepLayer(d) { const f = current(); if (!f) return;
+  if (!pinned) pinned = f;
+  if (selLayer == null) selLayer = d > 0 ? 0 : f.nl - 1;
+  else { selLayer += d;
+    if (selLayer >= f.nl) { const i = frames.indexOf(f); if (i + 1 < frames.length) { pinned = frames[i + 1]; selLayer = 0; } else selLayer = f.nl - 1; }
+    if (selLayer < 0) { const i = frames.indexOf(f); if (i > 0) { pinned = frames[i - 1]; selLayer = pinned.nl - 1; } else selLayer = 0; } }
+  schedule(); }
+function stopPlay() { clearInterval(playTimer); playTimer = null; $('play').textContent = '▶ Play'; }
+function togglePlay() {
+  if (playTimer) return stopPlay();
+  const f = current(); if (!f) return;
+  if (!pinned) { pinned = f; selLayer = null; }
+  $('play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    const cur = current(), atEnd = frames.indexOf(cur) === frames.length - 1 && selLayer === cur.nl - 1;
+    if (atEnd) return stopPlay();
+    stepLayer(+1);
+  }, +$('speed').value);
+}
+$('tok-prev').onclick = () => { stopPlay(); stepTok(-1); };
+$('tok-next').onclick = () => { stopPlay(); stepTok(+1); };
+$('tok-first').onclick = () => { stopPlay(); stepTo(frames[0]); };
+$('tok-last').onclick = () => { stopPlay(); stepTo(frames[frames.length - 1]); };
+$('lay-prev').onclick = () => { stopPlay(); stepLayer(-1); };
+$('lay-next').onclick = () => { stopPlay(); stepLayer(+1); };
+$('play').onclick = togglePlay;
+$('speed').onchange = () => { if (playTimer) { stopPlay(); togglePlay(); } };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = {ArrowLeft: () => stepTok(-1), ArrowRight: () => stepTok(+1), ArrowUp: () => stepLayer(-1), ArrowDown: () => stepLayer(+1),
+             ' ': togglePlay, Escape: () => $('live').click()}[e.key];
+  if (k) { e.preventDefault(); if (e.key !== ' ') stopPlay(); k(); }
+});
+
+const tk = t => `<span class="tk">${esc(show(t))}</span>`;
+function fmtRms(v) { const capped = Math.abs(v) >= meta.clip - 1e-6;          // int8 transport tops out at ±clip
+  return capped ? `${v < 0 ? '≤ −' : '≥ +'}${meta.clip}× RMS` : `${v >= 0 ? '+' : ''}${v.toFixed(2)}× RMS`; }
+const P = p => `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
+function drawInspector(f, l) {
+  const box = $('insp');
+  const where = f.in != null ? `the token ${tk(f.in)}` : `the last token of a ${f.L.toLocaleString()}-token prompt chunk`;
+  const out = f.top[0][0];
+  let firstL = null;
+  if (f.lens) { for (let i = f.nl - 1; i >= 0 && f.lens[i][0] === out; i--) firstL = i; }
+  const answerLine = f.lens ? (firstL != null
+      ? `The final output ${tk(out)} (${P(f.top[0][1])}) first shows up in the logit lens at <b>layer ${firstL}</b> and stays to the end.`
+      : `The final output ${tk(out)} only appears after the last layer's normalization.`) : '';
+  if (l == null) {
+    box.innerHTML = `<div class="title">Step ${frames.indexOf(f) + 1}: ${where}</div>
+      <div class="muted">The model reads ${f.in != null ? 'this token' : 'this chunk'} and predicts the next one: ${tk(out)} at ${P(f.top[0][1])}.</div>
+      <div class="verdict">${answerLine || 'Turn the logit lens on to see where the answer forms.'}<br><span class="muted">Press <b>↓</b> or click a layer row to walk through the ${DIMS.nl} layers.</span></div>
+      ${attrBlock(f, null)}`;
+    return;
+  }
+  const ref = Math.max(f.in_norm[l], 1e-6), full = f.types[l] === 'full_attention', L = weights?.layers[l];
+  const parts = [['attention', f.attn_n[l], 'var(--c-attn)'], ['MLP', f.mlp_n[l], 'var(--c-mlp)'], ['per-layer embedding', f.ple_n[l], 'var(--c-ple)']];
+  const big = parts.slice().sort((a, b) => b[1] - a[1])[0];
+  const n = Math.floor(f.mlp_w[l] / meta.bins), row = f._mlp.subarray(l * meta.bins, (l + 1) * meta.bins), k = meta.clip / 127;
+  const topBins = Array.from(row, (v, b) => [b, v * k]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5);
+  const before = l === 0 ? (f.in != null ? [f.in, null] : null) : (f.lens ? f.lens[l - 1] : null), after = f.lens ? f.lens[l] : null;
+  let change = '';
+  if (after) {
+    if (!before || before[1] == null) change = `After this layer the model's best guess is ${tk(after[0])} (${P(after[1])}).`;
+    else if (before[0] === after[0]) change = after[1] > before[1] + 0.05 ? `It keeps the guess ${tk(after[0])} and becomes more confident: ${P(before[1])} → ${P(after[1])}.`
+      : after[1] < before[1] - 0.05 ? `It keeps the guess ${tk(after[0])} but becomes less confident: ${P(before[1])} → ${P(after[1])}.`
+      : `It leaves the guess unchanged: ${tk(after[0])} at about ${P(after[1])}.`;
+    else change = `It changes the model's best guess from ${tk(before[0])} (${P(before[1])}) to ${tk(after[0])} (${P(after[1])}).`;
+    if (after[0] === out) change += ` That already matches the final output.`;
+  }
+  box.innerHTML = `<div class="title">Layer ${l} of ${f.nl - 1}, processing ${where}</div>
+    <div class="muted">${full ? 'Full-attention layer: can look at every earlier token in the context.' : 'Sliding-window layer: can look at the last 512 tokens.'}${L ? ` ${L.heads} query heads, ${L.kv_heads} KV head${L.kv_heads > 1 ? 's' : ''}${L.kv_shared ? ', reusing keys/values computed by an earlier layer' : ''}; ${(L.params / 1e6).toFixed(0)} M weights.` : ''}</div>
+    <div class="step"><span class="n">1</span><span><b>In:</b> the residual stream arrives with size ${f.in_norm[l].toFixed(1)}. ${l === 0 ? `This is the raw embedding of ${f.in != null ? tk(f.in) : 'the token'}.` : before && before[1] != null ? `So far the model's guess is ${tk(before[0])} (${P(before[1])}).` : ''}</span>
+    <span class="n">2</span><span><b style="color:var(--c-attn)">Attention</b> mixes in information from other tokens: it adds an update of size ${f.attn_n[l].toFixed(1)} (${(f.attn_n[l] / ref * 100).toFixed(0)}% of the stream).</span>
+    <span class="n">3</span><span><b style="color:var(--c-mlp)">MLP</b> applies this layer's learned knowledge to the token on its own: update ${f.mlp_n[l].toFixed(1)} (${(f.mlp_n[l] / ref * 100).toFixed(0)}%). Strongest neuron groups:
+      <table>${topBins.map(([b, v]) => `<tr><td class="muted">neurons ${b * n}–${b * n + n - 1}</td><td style="color:${v >= 0 ? '#eb6263' : '#6aabf1'}">${fmtRms(v)}</td></tr>`).join('')}</table></span>
+    <span class="n">4</span><span><b style="color:var(--c-ple)">Per-layer embedding</b> adds a token-specific signal stored for this layer: update ${f.ple_n[l].toFixed(1)} (${(f.ple_n[l] / ref * 100).toFixed(0)}%).</span>
+    <span class="n">5</span><span><b>Out:</b> the stream leaves with size ${f.out_norm[l].toFixed(1)}, its direction turned by <b>${f.turn[l].toFixed(1)}°</b>. The biggest contribution came from the <span style="color:${big[2]}">${big[0]}</span>.</span></div>
+    <div class="verdict">${change || 'Turn the logit lens on to see how this layer changes the prediction.'}${answerLine ? `<br><span class="muted">${answerLine}</span>` : ''}</div>
+    ${attrBlock(f, l)}`;
+}
+function attrBlock(f, l) {
+  const a = f.attr; if (!a) return '';
+  const tot = a.dla.reduce((s, r) => s.map((x, i) => x + r[i]), [0, 0, 0]);
+  const sg = x => (x >= 0 ? '+' : '') + x.toFixed(2);
+  const row = r => `<tr><td class="muted">layer ${r[0]}</td><td>neuron ${r[1]}</td><td style="color:${r[2] >= 0 ? '#53c556' : '#eb6263'}">${sg(r[2])}</td><td class="muted">activation ${r[3].toFixed(2)}</td></tr>`;
+  const here = l != null ? `<br>This layer's direct push: <span style="color:var(--c-attn)">attention ${sg(a.dla[l][0])}</span> · <span style="color:var(--c-mlp)">MLP ${sg(a.dla[l][1])}</span> · <span style="color:var(--c-ple)">per-layer emb. ${sg(a.dla[l][2])}</span>` : '';
+  return `<div class="attr"><b>Who pushed the model toward ${tk(a.token)}?</b>
+    <div class="muted">Direct effect on that token's score (logit, before softcapping). Summed over all layers: <span style="color:var(--c-attn)">attention ${sg(tot[0])}</span> · <span style="color:var(--c-mlp)">MLP ${sg(tot[1])}</span> · <span style="color:var(--c-ple)">per-layer emb. ${sg(tot[2])}</span>${here}</div>
+    <table>${a.pos.slice(0, 6).map(row).join('')}<tr><td colspan="5" class="muted" style="padding-top:4px">pushing against:</td></tr>${a.neg.slice(0, 3).map(row).join('')}</table></div>`;
+}
+const schedule = () => { if (!dirty) { dirty = true; requestAnimationFrame(render); } };
+
+let nextId = 0;
+function addToken(f) {
+  const box = $('tokens'); if (box.querySelector('.empty')) box.innerHTML = '';
+  const el = document.createElement('span'); el.dataset.i = f._id;
+  if (f.in == null) { el.className = 'prefill'; el.textContent = `[read ${f.L.toLocaleString()} prompt tokens] `; } else el.textContent = f.in;
+  el.onclick = () => { pinned = f; schedule(); };
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+  box.appendChild(el); while (box.children.length > 600) box.firstChild.remove();
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ================= controls + stream =================
+$('live').onclick = () => { pinned = null; selLayer = null; stopPlay(); clearInterval(replayTimer); jrows.forEach(r => r.classList.remove('lit')); schedule(); };
+$('lens-on').onchange = e => fetch('/config', {method: 'POST', body: JSON.stringify({lens: e.target.checked})});
+$('contrast').oninput = schedule; $('metric').onchange = schedule; addEventListener('resize', schedule);
+$('pf').onsubmit = e => { e.preventDefault(); const t = $('prompt').value.trim(); if (!t) return;
+  fetch('/prompt', {method: 'POST', body: JSON.stringify({text: t})}); $('prompt').value = ''; $('phase').textContent = 'sending…'; };
+
+function connect() {
+  const es = new EventSource('/events');
+  es.addEventListener('hello', e => { meta = JSON.parse(e.data); $('lens-on').checked = meta.lens !== false; $('dot').classList.add('on'); $('conn').textContent = 'connected'; });
+  es.addEventListener('weights', e => { weights = JSON.parse(e.data); fillWeights(); });
+  es.onmessage = e => {
+    const f = JSON.parse(e.data); f._id = nextId++; lastT = f.t; prepare(f);
+    frames.push(f); if (frames.length > FRAME_MAX) frames.shift();
+    if (f.in != null) {
+      if (lastDecodeT) { const r = 1 / Math.max(1e-3, f.t - lastDecodeT); rateEma = rateEma == null ? r : rateEma * 0.85 + r * 0.15; }
+      lastDecodeT = f.t; $('phase').textContent = 'generating'; $('tps').textContent = rateEma ? `${rateEma.toFixed(1)} tok/s` : '';
+    } else { lastDecodeT = null; $('phase').textContent = `reading prompt (${f.L.toLocaleString()}-token chunk)`; }
+    if (f.B > 1) $('phase').textContent += ` · ${f.B} requests batched, showing the first`;
+    addToken(f); if (!pinned) { animateNext = true; schedule(); }
+  };
+  es.onerror = () => { $('dot').classList.remove('on'); $('conn').textContent = 'reconnecting…'; };
+}
+
+setInterval(() => { if (lastT && Date.now() / 1000 - lastT > 2) { $('phase').textContent = 'idle'; $('tps').textContent = ''; lastDecodeT = null; } }, 1000);
+connect();
+</script>
+</body>
+</html>
